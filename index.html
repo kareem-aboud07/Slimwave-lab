@@ -1,0 +1,1476 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SlimWave — Interactive 3D FSS Physics Lab</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #070d19;
+      color: #e2e8f0;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      user-select: none;
+    }
+    #canvas-container {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+      cursor: grab;
+    }
+    #canvas-container:active { cursor: grabbing; }
+    .glass-panel {
+      background: rgba(11, 19, 36, 0.80);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(56, 189, 248, 0.20);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+    }
+    .panel-scroll::-webkit-scrollbar { width: 5px; }
+    .panel-scroll::-webkit-scrollbar-track { background: transparent; }
+    .panel-scroll::-webkit-scrollbar-thumb { background: rgba(100, 116, 139, 0.45); border-radius: 999px; }
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: rgba(148, 163, 184, 0.25);
+      height: 5px;
+      border-radius: 999px;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #38bdf8;
+      border: 2px solid #0b1324;
+      cursor: pointer;
+      box-shadow: 0 0 8px rgba(56, 189, 248, 0.75);
+    }
+    input[type="range"]::-moz-range-thumb {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #38bdf8;
+      border: 2px solid #0b1324;
+      cursor: pointer;
+    }
+    .mode-btn { transition: all 0.2s ease; }
+    .mode-btn.active {
+      background: linear-gradient(135deg, rgba(14, 165, 233, 0.35), rgba(20, 184, 166, 0.28));
+      border-color: #38bdf8;
+      color: #f8fafc;
+      box-shadow: 0 0 16px rgba(56, 189, 248, 0.25);
+    }
+    .chip-btn.active {
+      background: rgba(56, 189, 248, 0.22);
+      border-color: #38bdf8;
+      color: #e0f2fe;
+    }
+    .layer-tag {
+      position: absolute;
+      z-index: 5;
+      pointer-events: none;
+      transform: translate(-50%, -50%);
+      transition: opacity 0.25s ease;
+    }
+  </style>
+</head>
+<body class="relative">
+  <!-- 3D Viewport -->
+  <div id="canvas-container"></div>
+
+  <!-- Projected 3D Layer Labels (visible when exploded) -->
+  <div id="layer-labels" class="pointer-events-none absolute inset-0 z-10 overflow-hidden"></div>
+
+  <!-- Top Header -->
+  <header class="glass-panel fixed top-3 left-3 right-3 z-20 rounded-xl px-4 py-2 flex flex-wrap items-center justify-between gap-2">
+    <div class="flex items-center gap-3 min-w-0">
+      <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-sky-400 to-teal-400 flex items-center justify-center text-slate-950 font-bold text-sm shrink-0 shadow">
+        SW
+      </div>
+      <div class="min-w-0">
+        <div class="flex items-center gap-2">
+          <h1 class="text-sm sm:text-base font-bold tracking-tight text-white truncate">SlimWave 3D Lab</h1>
+          <span class="hidden sm:inline-block text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-400/30">
+            Interactive Physics Sandbox
+          </span>
+        </div>
+        <p class="text-[11px] text-slate-400 truncate">
+          RF-Transparent Retrofit Low-E Window Film • Cairo University EECE (MTHG102)
+        </p>
+      </div>
+    </div>
+
+    <!-- Mode Selector & Equations -->
+    <div class="flex items-center gap-1.5 flex-wrap">
+      <button id="btn-open-eq" class="text-xs font-medium px-2.5 py-1.5 rounded-lg border border-amber-400/40 bg-amber-500/10 text-amber-200 hover:bg-amber-500/20 transition">
+        Model &amp; Equations
+      </button>
+      <button id="btn-mode-bare" class="mode-btn text-xs font-medium px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-900/60 text-slate-300 hover:border-slate-500" data-mode="bare">
+        Regular Glass
+      </button>
+      <button id="btn-mode-solid" class="mode-btn text-xs font-medium px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-900/60 text-slate-300 hover:border-slate-500" data-mode="solid">
+        Solid Low-E
+      </button>
+      <button id="btn-mode-fss" class="mode-btn active text-xs font-semibold px-3 py-1.5 rounded-lg border border-sky-400/60 bg-sky-500/20 text-white" data-mode="fss">
+        SlimWave FSS
+      </button>
+    </div>
+  </header>
+
+  <!-- Left Control Panel (Live Design Variables + View Controls) -->
+  <aside class="glass-panel panel-scroll fixed left-3 bottom-3 sm:top-[4.75rem] sm:bottom-3 z-20 w-[calc(100%-1.5rem)] sm:w-72 rounded-xl p-3 space-y-2.5 max-h-[42vh] sm:max-h-[calc(100vh-5.5rem)] overflow-y-auto">
+    <div class="flex items-center justify-between gap-1.5">
+      <span class="text-[11px] font-semibold uppercase tracking-wider text-sky-300">Live Variables</span>
+      <div class="flex items-center gap-1">
+        <button id="btn-load-b1" class="text-[10px] font-medium px-1.5 py-0.5 rounded border border-amber-400/40 bg-amber-500/10 text-amber-200 hover:bg-amber-500/25 transition" title="Report Table 5, 2.4 GHz-tuned design: D=32, Ls=30.72, ws=0.674 mm">
+          B1
+        </button>
+        <button id="btn-load-b2" class="text-[10px] font-medium px-1.5 py-0.5 rounded border border-amber-400/40 bg-amber-500/10 text-amber-200 hover:bg-amber-500/25 transition" title="Report Table 5, 3.5 GHz-tuned design: D=24, Ls=21.12, ws=0.553 mm">
+          B2
+        </button>
+        <button id="btn-reset-designc" class="text-[10px] font-semibold px-2 py-0.5 rounded border border-sky-400/50 bg-sky-500/15 text-sky-200 hover:bg-sky-500/30 transition">
+          Reset: Design C
+        </button>
+      </div>
+    </div>
+
+    <!-- Live Geometry & Material Sliders -->
+    <div id="design-sliders" class="space-y-2 pt-0.5">
+      <div>
+        <div class="flex justify-between text-[11px] mb-1">
+          <span class="text-slate-300">Cell Pitch (D)</span>
+          <span id="val-d" class="font-mono text-sky-300">28.0 mm</span>
+        </div>
+        <input id="slider-d" type="range" min="18" max="44" step="0.5" value="28.0" class="w-full" />
+      </div>
+
+      <div>
+        <div class="flex justify-between text-[11px] mb-1">
+          <span class="text-slate-300">Slot Length (L<sub>s</sub>)</span>
+          <span id="val-ls" class="font-mono text-sky-300">26.88 mm</span>
+        </div>
+        <input id="slider-ls" type="range" min="10" max="42" step="0.1" value="26.88" class="w-full" />
+      </div>
+
+      <div>
+        <div class="flex justify-between text-[11px] mb-1">
+          <span class="text-slate-300">Slot Width (w<sub>s</sub>)</span>
+          <span id="val-ws" class="font-mono text-sky-300">0.59 mm</span>
+        </div>
+        <input id="slider-ws" type="range" min="0.20" max="3.50" step="0.01" value="0.59" class="w-full" />
+      </div>
+
+      <div>
+        <div class="flex justify-between text-[11px] mb-1">
+          <span class="text-slate-300">Sheet Resistance (R<sub>s</sub>)</span>
+          <span id="val-rs" class="font-mono text-sky-300">2.5 Ω/sq</span>
+        </div>
+        <input id="slider-rs" type="range" min="1.0" max="15.0" step="0.5" value="2.5" class="w-full" />
+      </div>
+
+      <div>
+        <div class="flex justify-between text-[11px] mb-1">
+          <span class="text-slate-300">Glass Thickness (t<sub>g</sub>)</span>
+          <span id="val-tg" class="font-mono text-sky-300">6.0 mm</span>
+        </div>
+        <input id="slider-tg" type="range" min="3.0" max="12.0" step="0.5" value="6.0" class="w-full" />
+      </div>
+
+      <div>
+        <div class="flex justify-between text-[11px] mb-1">
+          <span class="text-slate-300">Probe Frequency (f)</span>
+          <span id="val-freq" class="font-mono text-amber-300">2.40 GHz</span>
+        </div>
+        <input id="slider-freq" type="range" min="1.5" max="5.0" step="0.05" value="2.40" class="w-full" />
+      </div>
+    </div>
+
+    <!-- Constraint Checks -->
+    <div class="pt-2 border-t border-slate-700/60 space-y-1 text-[10px]">
+      <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Live Design Constraints</div>
+      <div class="flex items-center justify-between">
+        <span class="text-slate-300">Etched Area η (≤ 5.0%)</span>
+        <span id="chk-eta" class="font-mono font-semibold text-teal-300">4.00% • PASS</span>
+      </div>
+      <div class="flex items-center justify-between">
+        <span class="text-slate-300">Drag-Knife w<sub>s</sub> (≥ 0.50 mm)</span>
+        <span id="chk-ws" class="font-mono font-semibold text-teal-300">0.59 mm • PASS</span>
+      </div>
+      <div class="flex items-center justify-between">
+        <span class="text-slate-300">Ligament (D − L<sub>s</sub> ≥ 1.0 mm)</span>
+        <span id="chk-lig" class="font-mono font-semibold text-amber-300">1.12 mm</span>
+      </div>
+    </div>
+
+    <!-- Exploded View Slider -->
+    <div class="pt-2 border-t border-slate-700/60">
+      <div class="flex justify-between items-center text-[11px] mb-1">
+        <span class="text-slate-300 font-medium">Stack Exploded View</span>
+        <span id="explode-val" class="text-sky-300 font-mono">0%</span>
+      </div>
+      <input id="explode-slider" type="range" min="0" max="100" value="0" class="w-full" />
+    </div>
+
+    <!-- Wave Simulation Toggle -->
+    <div>
+      <div class="text-[11px] text-slate-300 font-medium mb-1">Incident Waves</div>
+      <div class="grid grid-cols-2 gap-1">
+        <button class="chip-btn active text-[10px] px-2 py-1 rounded-md border border-slate-700 bg-slate-900/50 text-slate-300" data-wave="all">All Waves</button>
+        <button class="chip-btn text-[10px] px-2 py-1 rounded-md border border-slate-700 bg-slate-900/50 text-slate-300" data-wave="wifi">2.4 GHz Wi-Fi</button>
+        <button class="chip-btn text-[10px] px-2 py-1 rounded-md border border-slate-700 bg-slate-900/50 text-slate-300" data-wave="5g">3.5 GHz 5G n78</button>
+        <button class="chip-btn text-[10px] px-2 py-1 rounded-md border border-slate-700 bg-slate-900/50 text-slate-300" data-wave="ir">Infrared Heat</button>
+      </div>
+    </div>
+
+    <!-- Camera Presets -->
+    <div>
+      <div class="text-[11px] text-slate-300 font-medium mb-1">Camera Angle</div>
+      <div class="grid grid-cols-3 gap-1">
+        <button id="cam-hero" class="text-[10px] px-2 py-1 rounded-md border border-slate-700 bg-slate-900/50 text-slate-200 hover:border-sky-400/50">3D Hero</button>
+        <button id="cam-unit" class="text-[10px] px-2 py-1 rounded-md border border-slate-700 bg-slate-900/50 text-slate-200 hover:border-sky-400/50">Unit Cell</button>
+        <button id="cam-side" class="text-[10px] px-2 py-1 rounded-md border border-slate-700 bg-slate-900/50 text-slate-200 hover:border-sky-400/50">Side View</button>
+      </div>
+    </div>
+
+    <!-- Legend -->
+    <div class="pt-1.5 border-t border-slate-700/60 flex flex-col gap-1 text-[10px] text-slate-300">
+      <div class="flex items-center gap-2"><span class="w-2 h-2 rounded-full bg-cyan-400 inline-block"></span>2.4 GHz Wi-Fi signal</div>
+      <div class="flex items-center gap-2"><span class="w-2 h-2 rounded-full bg-indigo-400 inline-block"></span>3.5 GHz 5G Sub-6 (n78)</div>
+      <div class="flex items-center gap-2"><span class="w-2 h-2 rounded-full bg-orange-400 inline-block"></span>Infrared thermal radiation (IR)</div>
+    </div>
+  </aside>
+
+  <!-- Right Live Performance HUD + Live |S21| Plot -->
+  <aside id="metrics-panel" class="glass-panel panel-scroll hidden md:flex flex-col fixed right-3 top-[4.75rem] bottom-3 z-20 w-[19.5rem] rounded-xl p-3 space-y-2.5 overflow-y-auto">
+    <div class="flex items-center justify-between gap-2">
+      <span id="hud-mode-title" class="text-xs font-bold text-white truncate">SlimWave FSS (Design C)</span>
+      <span id="hud-badge" class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-teal-500/20 text-teal-300 border border-teal-400/30 shrink-0">Optimal Point</span>
+    </div>
+
+    <p id="hud-summary" class="text-[11px] leading-relaxed text-slate-300">
+      Drag any variable on the left to test the RF-vs-Thermal trade-off live. Connected cross-dipole slots keep 96% of the film intact for IR reflection.
+    </p>
+
+    <div class="grid grid-cols-2 gap-1.5">
+      <div class="rounded-lg bg-slate-900/75 border border-slate-800 p-2">
+        <div class="text-[10px] text-slate-400">U-Value</div>
+        <div id="metric-u" class="text-base font-bold text-white font-mono">3.46</div>
+        <div class="text-[9px] text-slate-500">W/(m²·K)</div>
+      </div>
+      <div class="rounded-lg bg-slate-900/75 border border-slate-800 p-2">
+        <div class="text-[10px] text-slate-400">Thermal Retention</div>
+        <div id="metric-ret" class="text-base font-bold text-teal-300 font-mono">95.4%</div>
+        <div class="text-[9px] text-slate-500">vs. solid Low-E</div>
+      </div>
+      <div class="rounded-lg bg-slate-900/75 border border-slate-800 p-2">
+        <div class="text-[10px] text-slate-400">|S₂₁| @ 2.4 GHz</div>
+        <div id="metric-s21-24" class="text-base font-bold text-cyan-300 font-mono">-9.96 dB</div>
+        <div id="metric-note-24" class="text-[9px] text-slate-500">Report: MoM+ABCD</div>
+      </div>
+      <div class="rounded-lg bg-slate-900/75 border border-slate-800 p-2">
+        <div class="text-[10px] text-slate-400">|S₂₁| @ 3.5 GHz</div>
+        <div id="metric-s21-35" class="text-base font-bold text-indigo-300 font-mono">-10.74 dB</div>
+        <div id="metric-note-35" class="text-[9px] text-slate-500">Report: MoM+ABCD</div>
+      </div>
+    </div>
+
+    <!-- Live |S21| Frequency Sweep Canvas -->
+    <div class="rounded-lg bg-slate-950/80 border border-slate-800 p-2 space-y-1">
+      <div class="flex items-center justify-between text-[10px]">
+        <span class="font-semibold text-slate-200">Live |S₂₁| Sweep (1.5–5.0 GHz)</span>
+        <span id="metric-probe" class="font-mono text-amber-300">-9.96 dB @ 2.40</span>
+      </div>
+      <canvas id="s21-chart" width="280" height="128" class="w-full h-32 block rounded"></canvas>
+      <div class="text-[8.5px] leading-snug text-slate-500">Normal incidence. Exact at Design C and for glass / solid film (ABCD); other slotted geometries use a surrogate fitted to the report's Tables 5–7.</div>
+      <div class="flex items-center justify-between text-[9px] text-slate-400">
+        <span>peak ≈ <span id="metric-f0" class="font-mono text-sky-300">2.82</span> GHz</span>
+        <label class="flex items-center gap-1 cursor-pointer select-none text-slate-200/90">
+          <input id="chk-show-report" type="checkbox" class="accent-sky-400 w-3 h-3" checked />
+          Report points
+        </label>
+      </div>
+    </div>
+
+    <!-- Quick Transmission Energy Bars -->
+    <div class="space-y-1.5 text-[10px]">
+      <div>
+        <div class="flex justify-between mb-0.5">
+          <span class="text-slate-300">RF Power Passed (at Probe f)</span>
+          <span id="bar-rf-pct" class="font-mono text-cyan-300">10.1%</span>
+        </div>
+        <div class="w-full h-1.5 rounded-full bg-slate-800 overflow-hidden">
+          <div id="bar-rf-fill" class="h-full bg-gradient-to-r from-cyan-400 to-indigo-400 transition-all duration-150" style="width: 35%"></div>
+        </div>
+      </div>
+      <div>
+        <div class="flex justify-between mb-0.5">
+          <span class="text-slate-300">LWIR Reflected (1 − ε<sub>eff</sub>)</span>
+          <span id="bar-ir-pct" class="font-mono text-orange-300">95.4%</span>
+        </div>
+        <div class="w-full h-1.5 rounded-full bg-slate-800 overflow-hidden">
+          <div id="bar-ir-fill" class="h-full bg-gradient-to-r from-orange-400 to-amber-300 transition-all duration-150" style="width: 95%"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Monte Carlo Toggle & Box -->
+    <div class="pt-1 border-t border-slate-700/60 space-y-1.5">
+      <button id="btn-toggle-mc" class="w-full text-[10px] font-semibold px-2.5 py-1 rounded-lg border border-teal-400/40 bg-teal-500/10 text-teal-300 hover:bg-teal-500/20 transition">
+        Monte Carlo: OFF
+      </button>
+      <div id="mc-box" class="hidden rounded-lg bg-teal-950/45 border border-teal-500/35 p-2 space-y-1.5 text-[10px]">
+        <div class="flex items-center justify-between gap-1">
+          <button id="btn-run-mc" class="flex-1 text-[10px] font-semibold px-2 py-1 rounded bg-teal-500/25 border border-teal-400/50 text-teal-100 hover:bg-teal-500/40 transition">
+            Run Live 1,000 Trials
+          </button>
+          <select id="mc-metric-select" class="text-[10px] bg-slate-900 border border-slate-700 rounded px-1.5 py-1 text-slate-200 outline-none">
+            <option value="s21_24">|S₂₁| 2.4G</option>
+            <option value="s21_35">|S₂₁| 3.5G</option>
+            <option value="u">U-Value</option>
+          </select>
+        </div>
+        <canvas id="mc-chart" width="260" height="82" class="w-full h-20 block rounded bg-slate-950/80 border border-teal-900/60"></canvas>
+        <div id="mc-live-stats" class="text-[9px] font-mono text-teal-200/95 leading-snug">
+          Report tolerances: ws ±0.05 mm · Ls ±0.20 mm · Rs ±0.15 Ω/sq (1σ, truncated at ±3σ)
+        </div>
+        <div class="pt-1 border-t border-teal-800/60 space-y-0.5 text-[9.5px]">
+          <div class="text-teal-300/90 font-semibold uppercase tracking-wider">Report Monte Carlo (1,000 trials, seed 42)</div>
+          <div class="flex justify-between"><span class="text-slate-400">Mean |S₂₁| (2.4 / 3.5):</span><span class="font-mono text-white">-9.98 / -10.73 dB</span></div>
+          <div class="flex justify-between"><span class="text-slate-400">σ (2.4 / 3.5):</span><span class="font-mono text-white">0.31 / 0.20 dB</span></div>
+          <div class="flex justify-between"><span class="text-slate-400">RF yield ≥ −11 / −11.5 dB:</span><span class="font-mono text-teal-300">91.0% / 99.8%</span></div>
+          <div class="flex justify-between"><span class="text-slate-400">η ≤ 5% / ws ≥ 0.50 mm:</span><span class="font-mono text-teal-300">99.9% / 96.4%</span></div>
+          <div class="flex justify-between"><span class="text-slate-400">Mean η / U / Ret:</span><span class="font-mono text-teal-300">3.99% / 3.464 / 95.38%</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="text-[9px] text-slate-400 pt-1 border-t border-slate-700/60 flex items-center justify-between mt-auto">
+      <span>Drag 3D to rotate • Scroll to zoom</span>
+      <span class="text-sky-300">ECP 305/306</span>
+    </div>
+  </aside>
+
+  <!-- Floating Mobile Compact Readout -->
+  <div id="mobile-metrics" class="glass-panel md:hidden fixed right-3 top-[4.75rem] z-20 rounded-lg px-2.5 py-1.5 text-[10px] text-slate-200 font-mono">
+    U: <span id="m-u">3.46</span> | Ret: <span id="m-ret" class="text-teal-300">95.4%</span> | η: <span id="m-eta" class="text-sky-300">4.0%</span>
+  </div>
+
+  <!-- Direction Indicator Badge -->
+  <div class="pointer-events-none fixed bottom-3 left-1/2 -translate-x-1/2 z-10 hidden lg:flex items-center gap-5 px-4 py-1 rounded-full bg-slate-950/65 border border-slate-700/60 text-[10px] uppercase tracking-widest text-slate-300">
+    <span class="text-orange-300">◄ Exterior (Sun / Cell Tower)</span>
+    <span class="text-slate-500">|</span>
+    <span class="text-cyan-300">Interior (Room / Wi-Fi) ►</span>
+  </div>
+
+  <!-- Model & Equations Modal (Academic Rigor & Transparency) -->
+  <div id="eq-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm">
+    <div class="glass-panel panel-scroll w-full max-w-2xl max-h-[86vh] overflow-y-auto rounded-2xl p-5 space-y-4 border border-sky-400/35">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <h2 class="text-base font-bold text-white">Model Equations &amp; Validation Basis</h2>
+          <p class="text-[11px] text-slate-400 mt-0.5">Transparent separation between verified Floquet MoM + ABCD outputs and live browser approximation</p>
+        </div>
+        <button id="btn-close-eq" class="text-xs px-2.5 py-1 rounded-lg border border-slate-700 bg-slate-900 text-slate-200 hover:border-sky-400/60">
+          Close
+        </button>
+      </div>
+
+      <div class="grid sm:grid-cols-2 gap-2.5 text-[11px]">
+        <div class="rounded-xl bg-slate-900/80 border border-slate-800 p-3 space-y-1">
+          <div class="text-[10px] font-semibold uppercase tracking-wider text-sky-300">1. Cross-Dipole Etched Fraction</div>
+          <div class="font-mono text-white text-xs">η = (2 · L<sub>s</sub> · w<sub>s</sub> − w<sub>s</sub>²) / D²</div>
+          <p class="text-slate-400 text-[10px]">Exact geometry of orthogonal slots. Constrained by coating budget η ≤ 5.0% and drag-knife w<sub>s</sub> ≥ 0.50 mm.</p>
+        </div>
+        <div class="rounded-xl bg-slate-900/80 border border-slate-800 p-3 space-y-1">
+          <div class="text-[10px] font-semibold uppercase tracking-wider text-teal-300">2. Thermal U-Value &amp; Retention</div>
+          <div class="font-mono text-white text-[11px]">U = [1/h<sub>e</sub> + d<sub>g</sub>/λ<sub>g</sub> + 1/h<sub>i</sub>]<sup>−1</sup>, h<sub>i</sub> = 3.6 + 4.4·ε<sub>eff</sub>/0.837, ε<sub>eff</sub> = (1−η)·0.08 + η·0.84</div>
+          <div class="font-mono text-teal-300 text-[11px]">Ret = (U<sub>bare</sub> − U) / (U<sub>bare</sub> − U<sub>solid</sub>)</div>
+          <p class="text-slate-400 text-[10px]">Report Eq. (8)–(9) evaluated exactly (h<sub>e</sub> = 23, d<sub>g</sub> = 6 mm, λ<sub>g</sub> = 1.0): U<sub>bare</sub> = 5.74, U<sub>solid</sub> = 3.35, U = 3.46 W/(m²·K), retention 95.4% at Design C.</p>
+        </div>
+        <div class="rounded-xl bg-slate-900/80 border border-slate-800 p-3 space-y-1 sm:col-span-2">
+          <div class="text-[10px] font-semibold uppercase tracking-wider text-amber-300">3. RF Model: exact ABCD baselines + calibrated surrogate</div>
+          <div class="font-mono text-white text-[11px]">S<sub>21</sub> = 2 / (A + B/Z<sub>0</sub> + C·Z<sub>0</sub> + D) &nbsp;|&nbsp; M = M<sub>glass</sub>·M<sub>PSA</sub>·M<sub>PET</sub>·[1 0; 1/R<sub>s</sub> 1]</div>
+          <p class="text-slate-400 text-[10px]">Glass-only and solid-film curves use the report's lossy 2×2 ABCD cascade (Eq. 1–4) and reproduce Table 4 to ≤ 0.01 dB. The slotted film is a band-pass <em>surrogate</em>: exact at Design C (−9.95 / −10.74 dB) and least-squares fitted to Table 5 (B1/B2), Table 6 (η, R<sub>s</sub>) and Table 7 (4/6/8 mm glass). It is not the Floquet MoM: normal incidence only, valid inside the fitted ranges. The table below is recomputed live so the residuals are visible.</p>
+        </div>
+      </div>
+
+      <div class="space-y-1.5">
+        <div class="text-[11px] font-semibold text-slate-200">Lab vs. Report: |S₂₁| at 2.4 / 3.5 GHz (normal incidence, computed live)</div>
+        <div class="overflow-x-auto rounded-xl border border-slate-800">
+          <table class="w-full text-[11px] text-left">
+            <thead class="bg-slate-900 text-slate-300 text-[10px] uppercase tracking-wider">
+              <tr>
+                <th class="px-2.5 py-2">Case (report table)</th>
+                <th class="px-2.5 py-2">Report (dB)</th>
+                <th class="px-2.5 py-2">This lab (dB)</th>
+                <th class="px-2.5 py-2">max |Δ|</th>
+              </tr>
+            </thead>
+            <tbody id="eq-acc-body" class="divide-y divide-slate-800 bg-slate-950/60 font-mono text-[10.5px]"></tbody>
+          </table>
+        </div>
+        <p class="text-[10px] text-slate-400">Residuals under ~0.3 dB: teal · up to 0.6 dB: amber. Baseline rows are exact ABCD. Thermal values (U = 3.46 W/(m²·K), 95.4%) use the report's Eq. (8)–(9) directly. Monte Carlo statistics from the report: mean η = 3.99%, U = 3.464, retention 95.38%.</p>
+      </div>
+
+      <div class="text-[10px] text-slate-400 flex items-center justify-between pt-1 border-t border-slate-800">
+        <span>4-layer ABCD stack: 6.0 mm float glass (ITU-R P.2040-4) / 25 µm PSA / Low-E FSS / 50 µm PET</span>
+        <span class="text-sky-300 font-medium">Numerical Study</span>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ---- Verified Anchor Constants (Slimwave Design C & Baselines) ----
+    const DESIGN_C = { D: 28.0, Ls: 26.88, ws: 0.59, Rs: 2.5, tg: 6.0, freq: 2.40 };
+    // Report Table 5 designs (6 mm glass, Rs = 2.5, eta = 4%)
+    const PRESETS = {
+      C:  { D: 28.0, Ls: 26.88, ws: 0.590 },
+      B1: { D: 32.0, Ls: 30.72, ws: 0.674 },
+      B2: { D: 24.0, Ls: 21.12, ws: 0.553 }
+    };
+    // Tabulated report points, shown as hollow rings on the |S21| plot when the geometry matches a preset
+    const REPORT_POINTS = {
+      C:  { name: 'Design C', pts: [[2.4, -9.95],  [3.5, -10.74]] },
+      B1: { name: 'Design B1', pts: [[2.4, -8.70],  [3.5, -13.15]] },
+      B2: { name: 'Design B2', pts: [[2.4, -15.53], [3.5, -7.99]] }
+    };
+    function matchReportPoints() {
+      if (STATE.mode !== 'fss' || Math.abs(STATE.Rs - 2.5) > 0.01 || Math.abs(STATE.tg - 6) > 0.01) return null;
+      for (const key of Object.keys(PRESETS)) {
+        const q = PRESETS[key];
+        if (Math.abs(STATE.D - q.D) < 0.05 && Math.abs(STATE.Ls - q.Ls) < 0.05 && Math.abs(STATE.ws - q.ws) < 0.005) return REPORT_POINTS[key];
+      }
+      return null;
+    }
+
+    const STATE = {
+      mode: 'fss',
+      waveFilter: 'all',
+      explode: 0,
+      showMC: false,
+      showReport: true,
+      mcRun: 0,
+      mcMetric: 's21_24',
+      mcSamples: null,
+      D: DESIGN_C.D,
+      Ls: DESIGN_C.Ls,
+      ws: DESIGN_C.ws,
+      Rs: DESIGN_C.Rs,
+      tg: DESIGN_C.tg,
+      freq: DESIGN_C.freq,
+      computed: {},
+      targetSpherical: null,
+      isTransitioningCam: false
+    };
+
+    // ---- Physics engine v2 ----
+    // (a) Exact closed-form 2x2 ABCD cascade (report Eq. 1-4) for the glass / solid-film baselines.
+    // (b) Calibrated surrogate for the slotted film: exact at Design C, fitted to report Tables 5-7 elsewhere.
+    const CZ0 = 376.73, CC0 = 299792458, CEPS0 = 8.854187817e-12, CMU0 = 4e-7 * Math.PI;
+    const cAdd = (a, b) => [a[0] + b[0], a[1] + b[1]];
+    const cSub = (a, b) => [a[0] - b[0], a[1] - b[1]];
+    const cMul = (a, b) => [a[0] * b[0] - a[1] * b[1], a[0] * b[1] + a[1] * b[0]];
+    const cDiv = (a, b) => { const d = b[0] * b[0] + b[1] * b[1]; return [(a[0] * b[0] + a[1] * b[1]) / d, (a[1] * b[0] - a[0] * b[1]) / d]; };
+    const cSqrt = a => { const m = Math.hypot(a[0], a[1]); const r = Math.sqrt((m + a[0]) / 2); let i = Math.sqrt(Math.max(0, (m - a[0]) / 2)); if (a[1] < 0) i = -i; return [r, i]; };
+    const cExp = a => { const e = Math.exp(a[0]); return [e * Math.cos(a[1]), e * Math.sin(a[1])]; };
+    const cCosh = a => cMul([0.5, 0], cAdd(cExp(a), cExp([-a[0], -a[1]])));
+    const cSinh = a => cMul([0.5, 0], cSub(cExp(a), cExp([-a[0], -a[1]])));
+    function abcdSlab(fHz, epsP, epsPP, d) {
+      const w = 2 * Math.PI * fHz;
+      const gam = cMul([0, 1], cMul([w / CC0, 0], cSqrt([epsP, -epsPP])));   // gamma_z = j k0 sqrt(eps_r), normal incidence
+      const Z = cDiv([0, w * CMU0], gam);                                     // TE wave impedance
+      const gd = cMul(gam, [d, 0]);
+      const ch = cCosh(gd), sh = cSinh(gd);
+      return [ch, cMul(Z, sh), cDiv(sh, Z), ch];
+    }
+    const abcdMul = (M, N) => [
+      cAdd(cMul(M[0], N[0]), cMul(M[1], N[2])), cAdd(cMul(M[0], N[1]), cMul(M[1], N[3])),
+      cAdd(cMul(M[2], N[0]), cMul(M[3], N[2])), cAdd(cMul(M[2], N[1]), cMul(M[3], N[3]))
+    ];
+    // |S21| in dB for glass alone (withFilm=false) or glass + PSA + PET + continuous Low-E sheet (withFilm=true)
+    function abcdS21dB(fGHz, tgMM, Rs, withFilm) {
+      const fHz = fGHz * 1e9;
+      const sigma = 0.0036 * Math.pow(fGHz, 1.3394);
+      let M = abcdSlab(fHz, 6.31, sigma / (2 * Math.PI * fHz * CEPS0), tgMM * 1e-3);
+      if (withFilm) {
+        M = abcdMul(M, abcdSlab(fHz, 2.70, 2.70 * 0.015, 25e-6));
+        M = abcdMul(M, abcdSlab(fHz, 3.10, 3.10 * 0.005, 50e-6));
+        M = abcdMul(M, [[1, 0], [0, 0], [1 / Rs, 0], [1, 0]]);
+      }
+      const den = cAdd(cAdd(M[0], cDiv(M[1], [CZ0, 0])), cAdd(cMul(M[2], [CZ0, 0]), M[3]));
+      const S = cDiv([2, 0], den);
+      return 20 * Math.log10(Math.hypot(S[0], S[1]));
+    }
+
+    // Surrogate parameters (least-squares fit to report Design C, B1, B2; Design C pinned within 0.01 dB)
+    const SUR = { P0: -8.28317, F0: 2.79635, Q: 2.09522, tilt: 0.46647, cD: 1.92256, qd: 0.76561 };
+
+    function computeS21dB(freqGHz, mode, p) {
+      if (mode === 'bare') return abcdS21dB(freqGHz, p.tg, p.Rs, false);
+      if (mode === 'solid') return abcdS21dB(freqGHz, p.tg, p.Rs, true);
+
+      const eta = Math.max(0.0001, Math.min(1, (2 * p.Ls * p.ws - p.ws * p.ws) / (p.D * p.D)));
+      const f0 = SUR.F0 * (26.88 / p.Ls);                       // resonance scales ~ 1/Ls (checked vs B1/B2 peaks)
+      const Qe = SUR.Q * Math.pow(28 / p.D, SUR.qd);
+      const detune = (freqGHz / f0 - f0 / freqGHz) * Qe;
+      const peakLvl = SUR.P0 + SUR.cD * Math.log10(28 / p.D);
+      let s = peakLvl - 10 * Math.log10(1 + detune * detune) + SUR.tilt * (freqGHz - 2.78);
+
+      // Coating-budget term (report Table 6): more open area -> more transmission
+      s += (7.1 - 0.8 * freqGHz) * Math.log10(eta / 0.04);
+      // Sheet resistance (report Table 6, Pearson r<0): LOWER Rs -> HIGHER transmission
+      s -= (0.8 * freqGHz + 0.75) * Math.log10(p.Rs / 2.5);
+      // Glass thickness (report Table 7, quadratic through 4/6/8 mm, valid 4-8 mm; fades away from the two bands)
+      const x = Math.max(4, Math.min(8, p.tg)) - 6;
+      const u = Math.max(0, Math.min(1, (freqGHz - 2.4) / 1.1));
+      const b1 = 0.5775 + (0.59 - 0.5775) * u, c2 = -0.01875 + (0.135 + 0.01875) * u;
+      const dist = freqGHz < 2.4 ? 2.4 - freqGHz : (freqGHz > 3.5 ? freqGHz - 3.5 : 0);
+      s += (b1 * x + c2 * x * x) * Math.max(0, 1 - dist / 1.5);
+
+      const ceil = abcdS21dB(freqGHz, p.tg, p.Rs, false);
+      const floor = abcdS21dB(freqGHz, p.tg, p.Rs, true);
+      return Math.max(floor, Math.min(ceil, s));
+    }
+
+    // Thermal transmittance, report Eq. (8)-(9) (EN 673 form)
+    function uValue(eta, epsFilm = 0.08) {
+      const epsEff = (1 - eta) * epsFilm + eta * 0.84;
+      const hi = 3.6 + 4.4 * epsEff / 0.837;
+      return 1 / (1 / 23 + 0.006 / 1.0 + 1 / hi);
+    }
+    const U_BARE = uValue(1);
+    const U_SOLID = uValue(0);
+
+    function computePhysics() {
+      const p = STATE;
+      const rawEta = (2 * p.Ls * p.ws - p.ws * p.ws) / (p.D * p.D);
+      const eta = STATE.mode === 'bare' ? 1.0 : STATE.mode === 'solid' ? 0.0 : Math.max(0, Math.min(1, rawEta));
+      const lig = p.D - p.Ls;
+
+      // Report Eq. (8)-(9): EN 673 form, exact (no curve fit)
+      const U = STATE.mode === 'bare' ? U_BARE : STATE.mode === 'solid' ? U_SOLID : uValue(eta);
+      const retention = Math.max(0, Math.min(100, ((U_BARE - U) / (U_BARE - U_SOLID)) * 100));
+      const epsEff = STATE.mode === 'bare' ? 0.84 : STATE.mode === 'solid' ? 0.08 : (1 - eta) * 0.08 + eta * 0.84;
+
+      const s21_24 = computeS21dB(2.4, STATE.mode, p);
+      const s21_35 = computeS21dB(3.5, STATE.mode, p);
+      const s21_probe = computeS21dB(p.freq, STATE.mode, p);
+
+      // Numerically scanned peak of the slotted-film response (replaces the old fixed "f0" label)
+      let f0 = NaN, peakDb = NaN;
+      if (STATE.mode === 'fss') {
+        peakDb = -1e9;
+        for (let f = 1.5; f <= 5.0001; f += 0.02) {
+          const v = computeS21dB(f, 'fss', p);
+          if (v > peakDb) { peakDb = v; f0 = f; }
+        }
+      }
+
+      const rfLin24 = Math.pow(10, s21_24 / 20);
+      const rfLin35 = Math.pow(10, s21_35 / 20);
+      const rfLinProbe = Math.pow(10, s21_probe / 20);
+
+      const isOptimalDesignC =
+        STATE.mode === 'fss' &&
+        Math.abs(p.D - DESIGN_C.D) < 0.05 &&
+        Math.abs(p.Ls - DESIGN_C.Ls) < 0.05 &&
+        Math.abs(p.ws - DESIGN_C.ws) < 0.005 &&
+        Math.abs(p.Rs - DESIGN_C.Rs) < 0.05 &&
+        Math.abs(p.tg - DESIGN_C.tg) < 0.05;
+
+      STATE.computed = {
+        eta, etaPct: eta * 100, lig, U, retention, epsEff, f0, peakDb,
+        s21_24, s21_35, s21_probe,
+        rfLin24, rfLin35, rfLinProbe,
+        rfPowerPct: Math.pow(10, s21_probe / 10) * 100,
+        irReflect: 1 - epsEff,      // LWIR reflected by the room-facing surface
+        irTransmit: epsEff,         // fraction not reflected (absorbed / re-emitted) - drives the IR animation
+        isOptimalDesignC
+      };
+    }
+
+    // ---- Three.js Scene Setup ----
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.FogExp2(0x070d19, 0.044);
+
+    const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 100);
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setClearColor(0x070d19, 1);
+    container.appendChild(renderer.domElement);
+
+    const grid = new THREE.GridHelper(18, 24, 0x1e3a5f, 0x0f1f38);
+    grid.position.y = -2.25;
+    scene.add(grid);
+
+    scene.add(new THREE.AmbientLight(0xdbeafe, 0.72));
+    const dirLight1 = new THREE.DirectionalLight(0x7dd3fc, 1.15);
+    dirLight1.position.set(6, 7, 5);
+    scene.add(dirLight1);
+    const dirLight2 = new THREE.DirectionalLight(0xfdba74, 0.65);
+    dirLight2.position.set(-6, 3, -4);
+    scene.add(dirLight2);
+    const backLight = new THREE.PointLight(0x14b8a6, 0.9, 18);
+    backLight.position.set(0, -1, 5);
+    scene.add(backLight);
+
+    const windowGroup = new THREE.Group();
+    scene.add(windowGroup);
+
+    // ---- Dynamic Canvas Texture for Live FSS Geometry ----
+    const texCanvas = document.createElement('canvas');
+    texCanvas.width = 1024;
+    texCanvas.height = 1024;
+    const texCtx = texCanvas.getContext('2d');
+    const fssTexture = new THREE.CanvasTexture(texCanvas);
+    fssTexture.anisotropy = 4;
+
+    function redrawFSSTexture() {
+      const size = 1024;
+      texCtx.clearRect(0, 0, size, size);
+
+      // Metallic sputtered Low-E base (darkens slightly at lower Rs)
+      const opacityBoost = Math.min(0.92, Math.max(0.45, 0.84 - (STATE.Rs - 2.5) * 0.025));
+      const grad = texCtx.createLinearGradient(0, 0, size, size);
+      grad.addColorStop(0, `rgba(26, 78, 124, ${opacityBoost})`);
+      grad.addColorStop(0.5, `rgba(52, 128, 174, ${opacityBoost - 0.06})`);
+      grad.addColorStop(1, `rgba(18, 60, 100, ${opacityBoost + 0.02})`);
+      texCtx.fillStyle = grad;
+      texCtx.fillRect(0, 0, size, size);
+
+      if (STATE.mode === 'fss') {
+        // Number of cells visible scales naturally with cell pitch D (168 mm physical demo pane)
+        const panePhysMM = 168.0;
+        const cells = panePhysMM / STATE.D;
+        const cellPx = size / cells;
+        const LsPx = cellPx * Math.min(0.98, STATE.Ls / STATE.D);
+        // Visually readable width while scaling faithfully with ws slider
+        const wsPx = Math.max(2.5, cellPx * (STATE.ws / STATE.D) * 1.5);
+
+        const count = Math.ceil(cells) + 1;
+        texCtx.globalCompositeOperation = 'destination-out';
+        for (let i = 0; i < count; i++) {
+          for (let j = 0; j < count; j++) {
+            const cx = (i + 0.5) * cellPx;
+            const cy = (j + 0.5) * cellPx;
+            texCtx.fillRect(cx - LsPx / 2, cy - wsPx / 2, LsPx, wsPx);
+            texCtx.fillRect(cx - wsPx / 2, cy - LsPx / 2, wsPx, LsPx);
+          }
+        }
+        texCtx.globalCompositeOperation = 'source-over';
+
+        const isBudgetExceeded = STATE.computed.etaPct > 5.0;
+        texCtx.strokeStyle = isBudgetExceeded ? 'rgba(251, 113, 133, 0.78)' : 'rgba(56, 189, 248, 0.70)';
+        texCtx.lineWidth = 1.6;
+        for (let i = 0; i < count; i++) {
+          for (let j = 0; j < count; j++) {
+            const cx = (i + 0.5) * cellPx;
+            const cy = (j + 0.5) * cellPx;
+            texCtx.strokeRect(cx - LsPx / 2, cy - wsPx / 2, LsPx, wsPx);
+            texCtx.strokeRect(cx - wsPx / 2, cy - LsPx / 2, wsPx, LsPx);
+          }
+        }
+
+        // Faint cell boundary grid
+        texCtx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
+        texCtx.lineWidth = 1;
+        for (let k = 1; k < count; k++) {
+          texCtx.beginPath();
+          texCtx.moveTo(k * cellPx, 0);
+          texCtx.lineTo(k * cellPx, size);
+          texCtx.stroke();
+          texCtx.beginPath();
+          texCtx.moveTo(0, k * cellPx);
+          texCtx.lineTo(size, k * cellPx);
+          texCtx.stroke();
+        }
+      }
+
+      fssTexture.needsUpdate = true;
+    }
+
+    // ---- 4-Layer Architectural Stack ----
+    const paneH = 3.2;
+    const paneW = 3.2;
+
+    const glassMat = new THREE.MeshPhysicalMaterial({
+      color: 0xbae6fd, transparent: true, opacity: 0.24, roughness: 0.08, metalness: 0.05, depthWrite: false
+    });
+    const layerGlass = new THREE.Mesh(new THREE.BoxGeometry(0.18, paneH, paneW), glassMat);
+    const glassEdges = new THREE.LineSegments(
+      new THREE.EdgesGeometry(new THREE.BoxGeometry(0.18, paneH, paneW)),
+      new THREE.LineBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.55 })
+    );
+    layerGlass.add(glassEdges);
+    windowGroup.add(layerGlass);
+
+    const psaMat = new THREE.MeshPhysicalMaterial({
+      color: 0xfef08a, transparent: true, opacity: 0.22, roughness: 0.25, depthWrite: false
+    });
+    const layerPSA = new THREE.Mesh(new THREE.BoxGeometry(0.035, paneH, paneW), psaMat);
+    layerPSA.add(new THREE.LineSegments(
+      new THREE.EdgesGeometry(new THREE.BoxGeometry(0.035, paneH, paneW)),
+      new THREE.LineBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.45 })
+    ));
+    windowGroup.add(layerPSA);
+
+    const fssMat = new THREE.MeshStandardMaterial({
+      map: fssTexture, transparent: true, opacity: 0.96, metalness: 0.55, roughness: 0.22, side: THREE.DoubleSide
+    });
+    const layerFSS = new THREE.Mesh(new THREE.BoxGeometry(0.03, paneH, paneW), fssMat);
+    layerFSS.add(new THREE.LineSegments(
+      new THREE.EdgesGeometry(new THREE.BoxGeometry(0.03, paneH, paneW)),
+      new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.85 })
+    ));
+    windowGroup.add(layerFSS);
+
+    const petMat = new THREE.MeshPhysicalMaterial({
+      color: 0x99f6e4, transparent: true, opacity: 0.16, roughness: 0.15, depthWrite: false
+    });
+    const layerPET = new THREE.Mesh(new THREE.BoxGeometry(0.05, paneH, paneW), petMat);
+    layerPET.add(new THREE.LineSegments(
+      new THREE.EdgesGeometry(new THREE.BoxGeometry(0.05, paneH, paneW)),
+      new THREE.LineBasicMaterial({ color: 0x5eead4, transparent: true, opacity: 0.5 })
+    ));
+    windowGroup.add(layerPET);
+
+    const frameGroup = new THREE.Group();
+    const frameMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.7, roughness: 0.35 });
+    const barThick = 0.11;
+    const topBar = new THREE.Mesh(new THREE.BoxGeometry(0.36, barThick, paneW + barThick * 2), frameMat);
+    topBar.position.y = paneH / 2 + barThick / 2;
+    const botBar = topBar.clone();
+    botBar.position.y = -paneH / 2 - barThick / 2;
+    const leftBar = new THREE.Mesh(new THREE.BoxGeometry(0.36, paneH, barThick), frameMat);
+    leftBar.position.z = -paneW / 2 - barThick / 2;
+    const rightBar = leftBar.clone();
+    rightBar.position.z = paneW / 2 + barThick / 2;
+    frameGroup.add(topBar, botBar, leftBar, rightBar);
+    windowGroup.add(frameGroup);
+
+    const layerInfo = [
+      { mesh: layerGlass, label: '1. Float Glass (t₉ = 6.0 mm)', color: 'border-sky-400/60 text-sky-200' },
+      { mesh: layerPSA, label: '2. 25 µm Acrylic PSA (ε′ = 2.8)', color: 'border-amber-400/60 text-amber-200' },
+      { mesh: layerFSS, label: '3. Low-E FSS (Rₛ = 2.5 Ω/sq)', color: 'border-cyan-400/80 text-cyan-100' },
+      { mesh: layerPET, label: '4. 50 µm PET Substrate (ε′ = 3.1)', color: 'border-teal-400/60 text-teal-200' }
+    ];
+    const labelsContainer = document.getElementById('layer-labels');
+    const labelEls = layerInfo.map(info => {
+      const el = document.createElement('div');
+      el.className = `layer-tag px-2 py-0.5 rounded-md text-[10px] font-medium bg-slate-950/85 border ${info.color} whitespace-nowrap shadow`;
+      el.textContent = info.label;
+      el.style.opacity = '0';
+      labelsContainer.appendChild(el);
+      return el;
+    });
+
+    function updateLayerPositions() {
+      const t = STATE.explode / 100;
+      const spread = 1.05 * t;
+      const glassScaleX = STATE.tg / 6.0;
+      layerGlass.scale.x = glassScaleX;
+      layerGlass.position.x = -0.10 - (glassScaleX - 1) * 0.09 - spread * 1.4;
+      layerPSA.position.x   = -0.01 - spread * 0.45;
+      layerFSS.position.x   =  0.03 + spread * 0.45;
+      layerPET.position.x   =  0.08 + spread * 1.4;
+      frameGroup.visible = t < 0.08;
+      labelEls[0].textContent = `1. Float Glass (${STATE.tg.toFixed(1)} mm)`;
+      labelEls[2].textContent = `3. Low-E FSS (${STATE.Rs.toFixed(1)} Ω/sq, η=${STATE.computed.etaPct.toFixed(1)}%)`;
+    }
+
+    // ---- Continuous Wave Beams Driven by Live Computed Physics ----
+    const waves = [];
+    const waveTypes = [
+      { type: 'wifi', color: 0x22d3ee, yOffsets: [-0.9, 0.35], zOffsets: [-0.7, 0.65], speed: 0.045, freq: 3.2, amp: 0.15 },
+      { type: '5g',   color: 0x818cf8, yOffsets: [-0.25, 0.95], zOffsets: [0.55, -0.55], speed: 0.062, freq: 4.8, amp: 0.12 },
+      { type: 'ir',   color: 0xfb923c, yOffsets: [-0.6, 0.05, 0.7], zOffsets: [0.0, -0.95, 0.95], speed: 0.038, freq: 2.0, amp: 0.18 }
+    ];
+
+    waveTypes.forEach(cfg => {
+      cfg.yOffsets.forEach((y, i) => {
+        const segments = 56;
+        const geom = new THREE.BufferGeometry();
+        geom.setAttribute('position', new THREE.BufferAttribute(new Float32Array(segments * 3), 3));
+        const mat = new THREE.LineBasicMaterial({ color: cfg.color, transparent: true, opacity: 0.92 });
+        const line = new THREE.Line(geom, mat);
+        scene.add(line);
+
+        const headMat = new THREE.MeshBasicMaterial({ color: cfg.color, transparent: true, opacity: 0.95 });
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.065, 12, 12), headMat);
+        scene.add(head);
+
+        const reflGeom = new THREE.BufferGeometry();
+        reflGeom.setAttribute('position', new THREE.BufferAttribute(new Float32Array(segments * 3), 3));
+        const reflMat = new THREE.LineBasicMaterial({ color: cfg.color, transparent: true, opacity: 0.0 });
+        const reflLine = new THREE.Line(reflGeom, reflMat);
+        scene.add(reflLine);
+
+        waves.push({
+          type: cfg.type, y0: y, z0: cfg.zOffsets[i % cfg.zOffsets.length],
+          speed: cfg.speed, freq: cfg.freq, amp: cfg.amp,
+          phase: i * 1.15 + (cfg.type === '5g' ? 2 : 0),
+          segments, line, mat, head, headMat, reflLine, reflMat
+        });
+      });
+    });
+
+    function animateWaves(time) {
+      const c = STATE.computed;
+      const windowX = 0;
+
+      waves.forEach(w => {
+        const visible = STATE.waveFilter === 'all' || STATE.waveFilter === w.type;
+        w.line.visible = visible;
+        w.head.visible = visible;
+        w.reflLine.visible = visible;
+        if (!visible) return;
+
+        // Visual amplitude tracks real linear field transmission smoothly
+        let transmit;
+        if (w.type === 'ir') transmit = c.irTransmit;
+        else if (w.type === 'wifi') transmit = Math.min(1, c.rfLin24 * 1.45);
+        else transmit = Math.min(1, c.rfLin35 * 1.45);
+        const reflect = Math.max(0, 1 - transmit);
+
+        const posArr = w.line.geometry.attributes.position.array;
+        const reflArr = w.reflLine.geometry.attributes.position.array;
+        const xStart = -4.2, xEnd = 4.2;
+
+        for (let i = 0; i < w.segments; i++) {
+          const u = i / (w.segments - 1);
+          const x = xStart + (xEnd - xStart) * u;
+          const isPastGlass = x > windowX;
+          const atten = isPastGlass ? Math.max(0.05, transmit) : 1.0;
+          posArr[i * 3] = x;
+          posArr[i * 3 + 1] = w.y0 + Math.sin(x * w.freq - time * 4.5 + w.phase) * w.amp * atten;
+          posArr[i * 3 + 2] = w.z0 + (isPastGlass ? Math.cos(x * w.freq * 0.5 - time * 3.0) * 0.04 * atten : 0);
+        }
+        w.line.geometry.attributes.position.needsUpdate = true;
+        w.mat.opacity = transmit < 0.2 ? 0.55 : 0.90;
+
+        w.reflMat.opacity = reflect > 0.18 ? Math.min(0.95, reflect * 0.95) : 0.0;
+        for (let i = 0; i < w.segments; i++) {
+          const u = i / (w.segments - 1);
+          const x = windowX - u * 4.0;
+          reflArr[i * 3] = x;
+          reflArr[i * 3 + 1] = w.y0 + 0.16 + Math.sin(-x * w.freq - time * 4.5 + w.phase) * w.amp * reflect;
+          reflArr[i * 3 + 2] = w.z0;
+        }
+        w.reflLine.geometry.attributes.position.needsUpdate = true;
+
+        const cycle = (time * w.speed * 18 + w.phase) % 1;
+        if (transmit < 0.22) {
+          const hx = cycle < 0.5
+            ? xStart + (windowX - 0.15 - xStart) * (cycle * 2)
+            : (windowX - 0.15) - (windowX - 0.15 - xStart) * ((cycle - 0.5) * 2);
+          w.head.position.set(hx, w.y0 + Math.sin(hx * w.freq - time * 4.5) * w.amp, w.z0);
+          w.headMat.opacity = 0.95;
+        } else {
+          const hx = xStart + (xEnd - xStart) * cycle;
+          const atten = hx > windowX ? transmit : 1.0;
+          w.head.position.set(hx, w.y0 + Math.sin(hx * w.freq - time * 4.5 + w.phase) * w.amp * atten, w.z0);
+          w.headMat.opacity = hx > windowX ? Math.max(0.32, transmit) : 0.95;
+        }
+      });
+    }
+
+    // ---- Live |S21| Frequency Sweep Chart ----
+    const chartCanvas = document.getElementById('s21-chart');
+    const cCtx = chartCanvas.getContext('2d');
+
+    function drawS21Chart() {
+      const w = chartCanvas.width;
+      const h = chartCanvas.height;
+      cCtx.clearRect(0, 0, w, h);
+
+      // Background
+      cCtx.fillStyle = '#060c18';
+      cCtx.fillRect(0, 0, w, h);
+
+      const padL = 32, padR = 10, padT = 10, padB = 20;
+      const pw = w - padL - padR;
+      const ph = h - padT - padB;
+      const fMin = 1.5, fMax = 5.0;
+      const dbMin = -36, dbMax = 0;
+
+      const xOf = f => padL + ((f - fMin) / (fMax - fMin)) * pw;
+      const yOf = db => padT + ((dbMax - Math.max(dbMin, Math.min(dbMax, db))) / (dbMax - dbMin)) * ph;
+
+      // Grid lines
+      cCtx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
+      cCtx.lineWidth = 1;
+      cCtx.font = '9px Inter, sans-serif';
+      cCtx.fillStyle = '#64748b';
+      [-6, -12, -24, -36].forEach(db => {
+        const y = yOf(db);
+        cCtx.beginPath();
+        cCtx.moveTo(padL, y);
+        cCtx.lineTo(w - padR, y);
+        cCtx.stroke();
+        cCtx.fillText(`${db}`, 4, y + 3);
+      });
+      [2.0, 3.0, 4.0, 5.0].forEach(f => {
+        const x = xOf(f);
+        cCtx.fillText(`${f.toFixed(0)}G`, x - 7, h - 5);
+      });
+
+      // Vertical markers for 2.4 GHz Wi-Fi & 3.5 GHz 5G n78
+      const drawMarker = (f, color, lbl) => {
+        const x = xOf(f);
+        cCtx.save();
+        cCtx.setLineDash([3, 3]);
+        cCtx.strokeStyle = color;
+        cCtx.beginPath();
+        cCtx.moveTo(x, padT);
+        cCtx.lineTo(x, h - padB);
+        cCtx.stroke();
+        cCtx.restore();
+        cCtx.fillStyle = color;
+        cCtx.fillText(lbl, x - 9, padT + 8);
+      };
+      drawMarker(2.4, 'rgba(34, 211, 238, 0.55)', '2.4');
+      drawMarker(3.5, 'rgba(129, 140, 248, 0.55)', '3.5');
+
+      // Reference solid Low-E baseline (subtle dashed rose)
+      cCtx.save();
+      cCtx.setLineDash([2, 3]);
+      cCtx.strokeStyle = 'rgba(251, 113, 133, 0.45)';
+      cCtx.lineWidth = 1;
+      cCtx.beginPath();
+      for (let i = 0; i <= 70; i++) {
+        const f = fMin + (i / 70) * (fMax - fMin);
+        const y = yOf(computeS21dB(f, 'solid', STATE));
+        if (i === 0) cCtx.moveTo(xOf(f), y); else cCtx.lineTo(xOf(f), y);
+      }
+      cCtx.stroke();
+      cCtx.restore();
+
+      // Active Curve
+      cCtx.strokeStyle = STATE.mode === 'solid' ? '#fb7185' : STATE.mode === 'bare' ? '#38bdf8' : '#2dd4bf';
+      cCtx.lineWidth = 2.2;
+      cCtx.beginPath();
+      for (let i = 0; i <= 100; i++) {
+        const f = fMin + (i / 100) * (fMax - fMin);
+        const y = yOf(computeS21dB(f, STATE.mode, STATE));
+        if (i === 0) cCtx.moveTo(xOf(f), y); else cCtx.lineTo(xOf(f), y);
+      }
+      cCtx.stroke();
+
+      // Report reference points (hollow rings) when the geometry equals one of the report's designs
+      const rep = STATE.showReport ? matchReportPoints() : null;
+      if (rep) {
+        cCtx.save();
+        cCtx.strokeStyle = '#f8fafc';
+        cCtx.lineWidth = 1.4;
+        rep.pts.forEach(([ff, db]) => { cCtx.beginPath(); cCtx.arc(xOf(ff), yOf(db), 5.2, 0, Math.PI * 2); cCtx.stroke(); });
+        cCtx.fillStyle = '#f8fafc';
+        cCtx.font = '8.5px Inter, sans-serif';
+        cCtx.fillText('○ report: ' + rep.name, padL + 4, yOf(-30));
+        cCtx.restore();
+      }
+
+      // Probe Frequency Dot
+      const px = xOf(STATE.freq);
+      const py = yOf(STATE.computed.s21_probe);
+      cCtx.fillStyle = '#fbbf24';
+      cCtx.beginPath();
+      cCtx.arc(px, py, 4.2, 0, Math.PI * 2);
+      cCtx.fill();
+      cCtx.strokeStyle = '#060c18';
+      cCtx.lineWidth = 1.2;
+      cCtx.stroke();
+    }
+
+    // ---- Orbit / Drag Camera Controls ----
+    let isDragging = false, prevX = 0, prevY = 0;
+    let spherical = { radius: 7.8, theta: 0.72, phi: 1.24 };
+
+    function updateCameraFromSpherical() {
+      spherical.phi = Math.max(0.28, Math.min(Math.PI - 0.28, spherical.phi));
+      spherical.radius = Math.max(2.2, Math.min(14.5, spherical.radius));
+      camera.position.x = spherical.radius * Math.sin(spherical.phi) * Math.sin(spherical.theta);
+      camera.position.y = spherical.radius * Math.cos(spherical.phi);
+      camera.position.z = spherical.radius * Math.sin(spherical.phi) * Math.cos(spherical.theta);
+      camera.lookAt(0, 0, 0);
+    }
+    updateCameraFromSpherical();
+
+    const dom = renderer.domElement;
+    dom.addEventListener('pointerdown', e => {
+      isDragging = true; STATE.isTransitioningCam = false;
+      prevX = e.clientX; prevY = e.clientY;
+    });
+    window.addEventListener('pointermove', e => {
+      if (!isDragging) return;
+      spherical.theta -= (e.clientX - prevX) * 0.007;
+      spherical.phi -= (e.clientY - prevY) * 0.007;
+      prevX = e.clientX; prevY = e.clientY;
+      updateCameraFromSpherical();
+    });
+    window.addEventListener('pointerup', () => { isDragging = false; });
+    dom.addEventListener('wheel', e => {
+      e.preventDefault(); STATE.isTransitioningCam = false;
+      spherical.radius += e.deltaY * 0.005;
+      updateCameraFromSpherical();
+    }, { passive: false });
+
+    function setCameraPreset(theta, phi, radius) {
+      STATE.targetSpherical = { theta, phi, radius };
+      STATE.isTransitioningCam = true;
+    }
+
+    // ---- Sync All UI, Geometry & Physics ----
+    function refreshAll() {
+      // Ensure Ls never exceeds D - 0.4 mm
+      if (STATE.Ls > STATE.D - 0.4) {
+        STATE.Ls = Number((STATE.D - 0.4).toFixed(2));
+        document.getElementById('slider-ls').value = String(STATE.Ls);
+      }
+
+      computePhysics();
+      const c = STATE.computed;
+
+      // Update slider readouts
+      document.getElementById('val-d').textContent = `${STATE.D.toFixed(1)} mm`;
+      document.getElementById('val-ls').textContent = `${STATE.Ls.toFixed(2)} mm`;
+      document.getElementById('val-ws').textContent = `${STATE.ws.toFixed(2)} mm`;
+      document.getElementById('val-rs').textContent = `${STATE.Rs.toFixed(1)} Ω/sq`;
+      const tgOut = STATE.tg < 4 || STATE.tg > 8;
+      document.getElementById('val-tg').textContent = `${STATE.tg.toFixed(1)} mm${tgOut ? ' ⚠ outside 4–8' : ''}`;
+      document.getElementById('val-tg').title = 'Slotted-film surrogate is fitted to report Table 7 (4–8 mm); outside that range the thickness correction is clamped.';
+      document.getElementById('val-freq').textContent = `${STATE.freq.toFixed(2)} GHz`;
+
+      // Update layer visibility & live 3D texture
+      const showFilm = STATE.mode !== 'bare';
+      layerFSS.visible = showFilm;
+      layerPSA.visible = showFilm;
+      layerPET.visible = showFilm;
+      redrawFSSTexture();
+      updateLayerPositions();
+
+      // Mode buttons active state
+      document.querySelectorAll('.mode-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.mode === STATE.mode);
+      });
+
+      // Constraint checks
+      const chkEta = document.getElementById('chk-eta');
+      if (STATE.mode === 'bare') {
+        chkEta.textContent = '100% (No Film)';
+        chkEta.className = 'font-mono font-semibold text-orange-300';
+      } else if (STATE.mode === 'solid') {
+        chkEta.textContent = '0.00% (Solid)';
+        chkEta.className = 'font-mono font-semibold text-rose-300';
+      } else if (c.etaPct <= 5.0) {
+        chkEta.textContent = `${c.etaPct.toFixed(2)}% • PASS`;
+        chkEta.className = 'font-mono font-semibold text-teal-300';
+      } else {
+        chkEta.textContent = `${c.etaPct.toFixed(2)}% • > 5%!`;
+        chkEta.className = 'font-mono font-semibold text-rose-400';
+      }
+
+      const chkWs = document.getElementById('chk-ws');
+      if (STATE.ws >= 0.50) {
+        chkWs.textContent = `${STATE.ws.toFixed(2)} mm • PASS`;
+        chkWs.className = 'font-mono font-semibold text-teal-300';
+      } else {
+        chkWs.textContent = `${STATE.ws.toFixed(2)} mm • TOO THIN`;
+        chkWs.className = 'font-mono font-semibold text-rose-400';
+      }
+
+      const chkLig = document.getElementById('chk-lig');
+      if (c.lig >= 1.0) {
+        chkLig.textContent = `${c.lig.toFixed(2)} mm • PASS`;
+        chkLig.className = 'font-mono font-semibold text-teal-300';
+      } else {
+        chkLig.textContent = `${c.lig.toFixed(2)} mm • < 1.0!`;
+        chkLig.className = 'font-mono font-semibold text-rose-400';
+      }
+
+      // Right HUD Title & Badge
+      const titleEl = document.getElementById('hud-mode-title');
+      const badgeEl = document.getElementById('hud-badge');
+      const sumEl = document.getElementById('hud-summary');
+
+      if (STATE.mode === 'bare') {
+        titleEl.textContent = `Regular Float Glass (${STATE.tg.toFixed(1)} mm)`;
+        badgeEl.textContent = 'No Thermal Shield';
+        badgeEl.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-orange-500/20 text-orange-300 border border-orange-400/30 shrink-0';
+        sumEl.textContent = 'Signals pass freely through clear glass, but solar infrared heat floods inside (worst insulation).';
+      } else if (STATE.mode === 'solid') {
+        titleEl.textContent = `Solid Low-E Film (${STATE.Rs.toFixed(1)} Ω/sq)`;
+        badgeEl.textContent = 'RF Blocked';
+        badgeEl.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-400/30 shrink-0';
+        sumEl.textContent = 'Continuous metallic Low-E blocks heat well, but severely attenuates Wi-Fi and 5G n78 reception.';
+      } else {
+        titleEl.textContent = c.isOptimalDesignC ? 'SlimWave FSS (Design C)' : 'SlimWave FSS (Custom)';
+        if (c.isOptimalDesignC) {
+          badgeEl.textContent = 'Report Design C';
+          badgeEl.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-teal-500/20 text-teal-300 border border-teal-400/30 shrink-0';
+          sumEl.textContent = 'Anchored to Design C Floquet MoM + ABCD outputs. Drag any slider left to see how thermal or RF performance breaks!';
+        } else if (c.etaPct > 5.0) {
+          badgeEl.textContent = 'Budget Exceeded';
+          badgeEl.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-400/30 shrink-0';
+          sumEl.textContent = 'Etching more than 5% lets RF through easier, but degrades thermal insulation beyond the coating budget.';
+        } else {
+          badgeEl.textContent = 'Custom Test';
+          badgeEl.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-300 border border-sky-400/30 shrink-0';
+          sumEl.textContent = 'Live equivalent-circuit estimate showing how geometry and Rs shift resonance f₀, |S₂₁|, and U-value.';
+        }
+      }
+
+      // Metric cards
+      document.getElementById('metric-u').textContent = c.U.toFixed(2);
+      document.getElementById('metric-ret').textContent = STATE.mode === 'bare' ? '0.0%' : `${c.retention.toFixed(1)}%`;
+      document.getElementById('metric-s21-24').textContent = `${c.s21_24.toFixed(2)} dB`;
+      document.getElementById('metric-s21-35').textContent = `${c.s21_35.toFixed(2)} dB`;
+      const noteTxt = STATE.mode !== 'fss' ? 'Exact ABCD (Eq. 2–4)' : (c.isOptimalDesignC ? 'Report: MoM+ABCD' : 'Calibrated surrogate');
+      document.getElementById('metric-note-24').textContent = noteTxt;
+      document.getElementById('metric-note-35').textContent = noteTxt;
+      document.getElementById('metric-probe').textContent = `${c.s21_probe.toFixed(2)} dB @ ${STATE.freq.toFixed(2)}`;
+      document.getElementById('metric-f0').textContent = STATE.mode === 'fss' ? c.f0.toFixed(2) : '—';
+
+      // Energy bars
+      document.getElementById('bar-rf-pct').textContent = `${c.rfPowerPct.toFixed(1)}%`;
+      document.getElementById('bar-rf-fill').style.width = `${Math.min(100, Math.max(2, c.rfPowerPct * 1.4))}%`;
+      document.getElementById('bar-ir-pct').textContent = `${(c.irReflect * 100).toFixed(1)}%`;
+      document.getElementById('bar-ir-fill').style.width = `${Math.min(100, Math.max(0, c.irReflect * 100))}%`;
+
+      // Mobile pill
+      document.getElementById('m-u').textContent = c.U.toFixed(2);
+      document.getElementById('m-ret').textContent = STATE.mode === 'bare' ? '0%' : `${c.retention.toFixed(1)}%`;
+      document.getElementById('m-eta').textContent = `${c.etaPct.toFixed(1)}%`;
+
+      drawS21Chart();
+    }
+
+    // ---- Event Listeners ----
+    document.querySelectorAll('.mode-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        STATE.mode = btn.dataset.mode;
+        refreshAll();
+      });
+    });
+
+    document.querySelectorAll('.chip-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        STATE.waveFilter = btn.dataset.wave;
+        document.querySelectorAll('.chip-btn').forEach(b => b.classList.toggle('active', b === btn));
+      });
+    });
+
+    const bindSlider = (id, key) => {
+      document.getElementById(id).addEventListener('input', e => {
+        STATE[key] = Number(e.target.value);
+        if (STATE.mode !== 'fss' && (key === 'D' || key === 'Ls' || key === 'ws')) {
+          STATE.mode = 'fss';
+        }
+        refreshAll();
+      });
+    };
+    bindSlider('slider-d', 'D');
+    bindSlider('slider-ls', 'Ls');
+    bindSlider('slider-ws', 'ws');
+    bindSlider('slider-rs', 'Rs');
+    bindSlider('slider-tg', 'tg');
+    bindSlider('slider-freq', 'freq');
+
+    document.getElementById('btn-reset-designc').addEventListener('click', () => {
+      Object.assign(STATE, DESIGN_C);
+      STATE.mode = 'fss';
+      document.getElementById('slider-d').value = String(DESIGN_C.D);
+      document.getElementById('slider-ls').value = String(DESIGN_C.Ls);
+      document.getElementById('slider-ws').value = String(DESIGN_C.ws);
+      document.getElementById('slider-rs').value = String(DESIGN_C.Rs);
+      document.getElementById('slider-tg').value = String(DESIGN_C.tg);
+      document.getElementById('slider-freq').value = String(DESIGN_C.freq);
+      refreshAll();
+    });
+
+    const explodeSlider = document.getElementById('explode-slider');
+    const explodeVal = document.getElementById('explode-val');
+    explodeSlider.addEventListener('input', e => {
+      STATE.explode = Number(e.target.value);
+      explodeVal.textContent = `${STATE.explode}%`;
+      updateLayerPositions();
+    });
+
+    document.getElementById('btn-toggle-mc').addEventListener('click', e => {
+      STATE.showMC = !STATE.showMC;
+      e.currentTarget.textContent = `Monte Carlo: ${STATE.showMC ? 'ON' : 'OFF'}`;
+      document.getElementById('mc-box').classList.toggle('hidden', !STATE.showMC);
+    });
+
+    document.getElementById('cam-hero').addEventListener('click', () => setCameraPreset(0.72, 1.24, 7.8));
+    document.getElementById('cam-unit').addEventListener('click', () => {
+      if (STATE.mode !== 'fss') { STATE.mode = 'fss'; refreshAll(); }
+      setCameraPreset(1.42, 1.54, 3.2);
+    });
+    document.getElementById('cam-side').addEventListener('click', () => {
+      if (STATE.explode < 40) {
+        STATE.explode = 85; explodeSlider.value = '85'; explodeVal.textContent = '85%';
+        updateLayerPositions();
+      }
+      setCameraPreset(0.06, 1.48, 7.2);
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    const tempVec = new THREE.Vector3();
+    function updateProjectedLabels() {
+      const showLabels = STATE.explode > 22 && STATE.mode !== 'bare';
+      const w = window.innerWidth, h = window.innerHeight;
+      layerInfo.forEach((info, i) => {
+        const el = labelEls[i];
+        if (!showLabels) { el.style.opacity = '0'; return; }
+        info.mesh.getWorldPosition(tempVec);
+        tempVec.y += (i % 2 === 0 ? 1.85 : -1.85);
+        tempVec.project(camera);
+        if (tempVec.z > 1) { el.style.opacity = '0'; return; }
+        el.style.left = `${(tempVec.x * 0.5 + 0.5) * w}px`;
+        el.style.top = `${(-tempVec.y * 0.5 + 0.5) * h}px`;
+        el.style.opacity = `${Math.min(1, (STATE.explode - 22) / 35)}`;
+      });
+    }
+
+    const clock = new THREE.Clock();
+    function animate() {
+      requestAnimationFrame(animate);
+      const t = clock.getElapsedTime();
+
+      if (STATE.isTransitioningCam && STATE.targetSpherical) {
+        const lerp = 0.08;
+        spherical.theta += (STATE.targetSpherical.theta - spherical.theta) * lerp;
+        spherical.phi += (STATE.targetSpherical.phi - spherical.phi) * lerp;
+        spherical.radius += (STATE.targetSpherical.radius - spherical.radius) * lerp;
+        updateCameraFromSpherical();
+        if (
+          Math.abs(STATE.targetSpherical.theta - spherical.theta) < 0.004 &&
+          Math.abs(STATE.targetSpherical.phi - spherical.phi) < 0.004 &&
+          Math.abs(STATE.targetSpherical.radius - spherical.radius) < 0.01
+        ) {
+          STATE.isTransitioningCam = false;
+        }
+      }
+
+      animateWaves(t);
+      updateProjectedLabels();
+      renderer.render(scene, camera);
+    }
+
+
+    // ---- Monte Carlo (report Section 6.6 tolerances: ws ±0.05, Ls ±0.20, Rs ±0.15; truncated Gaussian, seeded) ----
+    function mulberry32(a) {
+      return function () {
+        a |= 0; a = a + 0x6D2B79F5 | 0;
+        let t = Math.imul(a ^ a >>> 15, 1 | a);
+        t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+        return ((t ^ t >>> 14) >>> 0) / 4294967296;
+      };
+    }
+
+    function runLiveMonteCarlo() {
+      const N = 1000;
+      const rnd = mulberry32(42 + STATE.mcRun++);       // first run uses seed 42, later runs 43, 44, ...
+      const tnorm = (m, sd) => {
+        for (;;) {
+          let u = 0, v = 0;
+          while (u === 0) u = rnd();
+          while (v === 0) v = rnd();
+          const z = Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
+          if (Math.abs(z) <= 3) return m + sd * z;
+        }
+      };
+      const s24 = new Float32Array(N), s35 = new Float32Array(N), uArr = new Float32Array(N);
+      let nEta = 0, nWs = 0, nRF = 0, nRF115 = 0, nAll = 0;
+      for (let i = 0; i < N; i++) {
+        const ws = Math.max(0.10, tnorm(STATE.ws, 0.05));
+        const Ls = Math.min(STATE.D - 0.1, tnorm(STATE.Ls, 0.20));
+        const Rs = Math.max(0.5, tnorm(STATE.Rs, 0.15));
+        const eta = Math.max(0.0001, Math.min(1, (2 * Ls * ws - ws * ws) / (STATE.D * STATE.D)));
+        const q = { D: STATE.D, Ls, ws, Rs, tg: STATE.tg };
+        const a = computeS21dB(2.4, 'fss', q), b = computeS21dB(3.5, 'fss', q);
+        s24[i] = a; s35[i] = b; uArr[i] = uValue(eta);
+        const okEta = eta <= 0.05, okWs = ws >= 0.50, okRF = a >= -11 && b >= -11;
+        if (okEta) nEta++;
+        if (okWs) nWs++;
+        if (okRF) nRF++;
+        if (a >= -11.5 && b >= -11.5) nRF115++;
+        if (okEta && okWs && okRF) nAll++;
+      }
+      const pct = n => (n / N * 100).toFixed(1) + '%';
+      STATE.mcSamples = { s21_24: s24, s21_35: s35, u: uArr, rates: { eta: pct(nEta), ws: pct(nWs), rf: pct(nRF), rf115: pct(nRF115), all: pct(nAll) } };
+      drawMCHistogram();
+    }
+
+    function drawMCHistogram() {
+      const canvas = document.getElementById('mc-chart');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      const w = canvas.width, h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = '#050b16';
+      ctx.fillRect(0, 0, w, h);
+
+      if (!STATE.mcSamples) {
+        ctx.fillStyle = '#64748b';
+        ctx.font = '10px Inter, sans-serif';
+        ctx.fillText('Click "Run Live 1,000 Trials" above', 46, h / 2 + 3);
+        return;
+      }
+
+      const arr = STATE.mcSamples[STATE.mcMetric] || STATE.mcSamples.s21_24;
+      let min = Infinity, max = -Infinity, sum = 0;
+      for (let i = 0; i < arr.length; i++) {
+        if (arr[i] < min) min = arr[i];
+        if (arr[i] > max) max = arr[i];
+        sum += arr[i];
+      }
+      const mean = sum / arr.length;
+      let varSum = 0;
+      for (let i = 0; i < arr.length; i++) varSum += (arr[i] - mean) ** 2;
+      const std = Math.sqrt(varSum / arr.length);
+
+      const bins = 22;
+      const span = Math.max(1e-4, max - min);
+      const counts = new Array(bins).fill(0);
+      for (let i = 0; i < arr.length; i++) {
+        const b = Math.min(bins - 1, Math.floor(((arr[i] - min) / span) * bins));
+        counts[b]++;
+      }
+      const maxC = Math.max(...counts, 1);
+
+      const padL = 8, padR = 8, padT = 8, padB = 16;
+      const pw = w - padL - padR, ph = h - padT - padB;
+      const bw = pw / bins;
+      for (let i = 0; i < bins; i++) {
+        const bh = (counts[i] / maxC) * ph;
+        ctx.fillStyle = STATE.mcMetric === 'u' ? 'rgba(251, 146, 60, 0.80)' : STATE.mcMetric === 's21_35' ? 'rgba(129, 140, 248, 0.82)' : 'rgba(45, 212, 191, 0.82)';
+        ctx.fillRect(padL + i * bw + 1, padT + ph - bh, Math.max(1, bw - 2), bh);
+      }
+
+      const mx = padL + ((mean - min) / span) * pw;
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(mx, padT);
+      ctx.lineTo(mx, padT + ph);
+      ctx.stroke();
+
+      // -11 dB acceptance threshold on the |S21| histograms
+      if (STATE.mcMetric !== 'u' && -11 >= min && -11 <= max) {
+        const tx = padL + ((-11 - min) / span) * pw;
+        ctx.strokeStyle = '#fb7185';
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath();
+        ctx.moveTo(tx, padT);
+        ctx.lineTo(tx, padT + ph);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '8.5px monospace';
+      ctx.fillText(min.toFixed(2), padL, h - 4);
+      ctx.fillText(max.toFixed(2), w - padR - 28, h - 4);
+
+      const unit = STATE.mcMetric === 'u' ? ' W/m²K' : ' dB';
+      const r = STATE.mcSamples.rates;
+      document.getElementById('mc-live-stats').innerHTML =
+        `μ ${mean.toFixed(STATE.mcMetric === 'u' ? 3 : 2)}${unit} · σ ${std.toFixed(STATE.mcMetric === 'u' ? 4 : 2)}<br>` +
+        `RF yield (both ≥ −11 dB): ${r.rf} · ≥ −11.5: ${r.rf115}<br>` +
+        `η ≤ 5%: ${r.eta} · ws ≥ 0.50: ${r.ws} · all three: ${r.all}`;
+    }
+
+    // ---- Live residual table: this lab vs. the report's tabulated values ----
+    function renderAccuracyTable() {
+      const body = document.getElementById('eq-acc-body');
+      if (!body) return;
+      const base = { D: 28, Ls: 26.88, ws: 0.59, Rs: 2.5, tg: 6 };
+      const g = o => Object.assign({}, base, o);
+      const rows = [
+        ['S0 bare glass (T4)', 'bare', base, [-1.92, -2.85]],
+        ['S1 solid Low-E (T4)', 'solid', base, [-35.45, -32.88]],
+        ['Design C (T4/T5)', 'fss', base, [-9.95, -10.74]],
+        ['B1: 32 / 30.72 / 0.674 (T5)', 'fss', g({ D: 32, Ls: 30.72, ws: 0.674 }), [-8.70, -13.15]],
+        ['B2: 24 / 21.12 / 0.553 (T5)', 'fss', g({ D: 24, Ls: 21.12, ws: 0.553 }), [-15.53, -7.99]],
+        ['η = 2%, ws 0.293 (T6)', 'fss', g({ ws: 0.293 }), [-11.30, -11.98]],
+        ['η = 3%, ws 0.441 (T6)', 'fss', g({ ws: 0.441 }), [-10.59, -11.26]],
+        ['η = 5%, ws 0.739 (T6)', 'fss', g({ ws: 0.739 }), [-9.38, -10.34]],
+        ['Rs = 1.5 Ω/sq (T6)', 'fss', g({ Rs: 1.5 }), [-9.38, -9.99]],
+        ['Rs = 5.0 Ω/sq (T6)', 'fss', g({ Rs: 5.0 }), [-10.79, -11.88]],
+        ['Glass 4 mm (T7)', 'fss', g({ tg: 4 }), [-11.18, -11.38]],
+        ['Glass 8 mm (T7)', 'fss', g({ tg: 8 }), [-8.87, -9.02]]
+      ];
+      body.innerHTML = rows.map(([name, mode, p, ref]) => {
+        const a = computeS21dB(2.4, mode, p), b = computeS21dB(3.5, mode, p);
+        const d = Math.max(Math.abs(a - ref[0]), Math.abs(b - ref[1]));
+        const cls = d <= 0.3 ? 'text-teal-300' : d <= 0.6 ? 'text-amber-300' : 'text-rose-300';
+        return `<tr><td class="px-2.5 py-1.5 font-sans text-slate-200">${name}</td>` +
+               `<td class="px-2.5 py-1.5 text-slate-300">${ref[0].toFixed(2)} / ${ref[1].toFixed(2)}</td>` +
+               `<td class="px-2.5 py-1.5 text-white">${a.toFixed(2)} / ${b.toFixed(2)}</td>` +
+               `<td class="px-2.5 py-1.5 ${cls}">${d.toFixed(2)}</td></tr>`;
+      }).join('');
+    }
+
+    // Bind new buttons (Equations modal, report presets, live MC)
+    const eqModal = document.getElementById('eq-modal');
+    document.getElementById('btn-open-eq').addEventListener('click', () => { renderAccuracyTable(); eqModal.classList.remove('hidden'); });
+    document.getElementById('btn-close-eq').addEventListener('click', () => eqModal.classList.add('hidden'));
+    eqModal.addEventListener('click', e => { if (e.target === eqModal) eqModal.classList.add('hidden'); });
+
+    ['B1', 'B2'].forEach(key => {
+      document.getElementById('btn-load-' + key.toLowerCase()).addEventListener('click', () => {
+        const q = PRESETS[key];
+        Object.assign(STATE, { Rs: 2.5, tg: 6.0, freq: 2.40 }, q);
+        STATE.mode = 'fss';
+        document.getElementById('slider-d').value = String(q.D);
+        document.getElementById('slider-ls').value = String(q.Ls);
+        document.getElementById('slider-ws').value = String(q.ws);
+        document.getElementById('slider-rs').value = '2.5';
+        document.getElementById('slider-tg').value = '6.0';
+        document.getElementById('slider-freq').value = '2.40';
+        refreshAll();
+      });
+    });
+
+    document.getElementById('chk-show-report').addEventListener('change', e => {
+      STATE.showReport = e.target.checked;
+      drawS21Chart();
+    });
+
+    document.getElementById('btn-run-mc').addEventListener('click', () => runLiveMonteCarlo());
+    document.getElementById('mc-metric-select').addEventListener('change', e => {
+      STATE.mcMetric = e.target.value;
+      drawMCHistogram();
+    });
+
+    refreshAll();
+    drawMCHistogram();
+    window.addEventListener('load', () => {
+      animate();
+    });
+  </script>
+</body>
+</html>
