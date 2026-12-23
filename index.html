@@ -428,7 +428,7 @@
       </div>
 
       <div class="text-[10px] text-slate-400 flex items-center justify-between pt-1 border-t border-slate-800">
-        <span>4-layer ABCD stack: 6.0 mm float glass (ITU-R P.2040-4) / 25 µm PSA / Low-E FSS / 50 µm PET</span>
+        <span>4-layer ABCD stack: 6.0 mm float glass (ITU-R P.2040-4) / 25 µm PSA / 50 µm PET / Low-E FSS</span>
         <span class="text-sky-300 font-medium">Numerical Study</span>
       </div>
     </div>
@@ -767,9 +767,9 @@
 
     const layerInfo = [
       { mesh: layerGlass, label: '1. Float Glass (t₉ = 6.0 mm)', color: 'border-sky-400/60 text-sky-200' },
-      { mesh: layerPSA, label: '2. 25 µm Acrylic PSA (ε′ = 2.8)', color: 'border-amber-400/60 text-amber-200' },
-      { mesh: layerFSS, label: '3. Low-E FSS (Rₛ = 2.5 Ω/sq)', color: 'border-cyan-400/80 text-cyan-100' },
-      { mesh: layerPET, label: '4. 50 µm PET Substrate (ε′ = 3.1)', color: 'border-teal-400/60 text-teal-200' }
+      { mesh: layerPSA, label: '2. 25 µm Acrylic PSA (ε′ = 2.7)', color: 'border-amber-400/60 text-amber-200' },
+      { mesh: layerPET, label: '3. 50 µm PET Substrate (ε′ = 3.1)', color: 'border-teal-400/60 text-teal-200' },
+      { mesh: layerFSS, label: '4. Low-E FSS (Rₛ = 2.5 Ω/sq)', color: 'border-cyan-400/80 text-cyan-100' }
     ];
     const labelsContainer = document.getElementById('layer-labels');
     const labelEls = layerInfo.map(info => {
@@ -788,11 +788,11 @@
       layerGlass.scale.x = glassScaleX;
       layerGlass.position.x = -0.10 - (glassScaleX - 1) * 0.09 - spread * 1.4;
       layerPSA.position.x   = -0.01 - spread * 0.45;
-      layerFSS.position.x   =  0.03 + spread * 0.45;
-      layerPET.position.x   =  0.08 + spread * 1.4;
+      layerPET.position.x   =  0.03 + spread * 0.45;
+      layerFSS.position.x   =  0.08 + spread * 1.4;
       frameGroup.visible = t < 0.08;
       labelEls[0].textContent = `1. Float Glass (${STATE.tg.toFixed(1)} mm)`;
-      labelEls[2].textContent = `3. Low-E FSS (${STATE.Rs.toFixed(1)} Ω/sq, η=${STATE.computed.etaPct.toFixed(1)}%)`;
+      labelEls[3].textContent = `4. Low-E FSS (${STATE.Rs.toFixed(1)} Ω/sq, η=${STATE.computed.etaPct.toFixed(1)}%)`;
     }
 
     // ---- Continuous Wave Beams Driven by Live Computed Physics ----
